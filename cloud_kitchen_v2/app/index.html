@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cloud Kitchen app</title><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&family=DM+Sans:wght@400;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="../style.css"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#35125c"></head><body class="app">
+<header><h1>Hungry?<br>Pick a dish.</h1><p>Order from Cloud Kitchen and pay by UPI.</p></header>
+<nav><button data-tab="menu" aria-current="page">Menu</button><button data-tab="request">Request</button><button data-tab="grocery">Groceries</button><button data-tab="upi">Payments</button></nav>
+<main>
+<section id="menu"><div id="menuList" class="grid"></div><h2>Your cart</h2><div id="cart"></div></section>
+<section id="request" hidden><form class="form" data-form="ask"><input name="text" placeholder="Item you want" required><button class="go">Send request</button></form><div id="reqList"></div></section>
+<section id="grocery" hidden><p>A request is created for each of these once a day, when the app or website is opened.</p><form class="form" data-form="addDaily"><input name="name" placeholder="Grocery, e.g. Milk" required><input name="qty" placeholder="Quantity, e.g. 5 L" required><button class="go">Add daily need</button></form><div id="dailyList"></div></section>
+<section id="upi" hidden><div id="payList"></div></section>
+</main>
+<script src="../store.js"></script><script>
+function render(){
+ $('#menuList').innerHTML=list(db.items,i=>`<div class="dish"><div class="pic" aria-hidden="true">${esc([...i.name][0].toUpperCase())}</div><div><b>${esc(i.name)}</b><br>₹${i.price}</div>${i.stock>(db.cart[i.id]||0)?`<button class="go" data-act="add" data-id="${i.id}">Add to cart</button>`:'<small>Out of stock</small>'}</div>`,'No items yet. Add them on the website.');
+ const n=Object.values(db.cart).reduce((a,b)=>a+b,0);
+ $('[data-tab=menu]').textContent=n?`Menu (${n})`:'Menu';
+ const c=Object.entries(db.cart).map(([id,q])=>({i:db.items.find(x=>x.id===id),q})).filter(x=>x.i);
+ const total=c.reduce((s,x)=>s+x.i.price*x.q,0);
+ $('#cart').innerHTML=list(c,x=>row(`<span>${esc(x.i.name)} × ${x.q}</span>₹${(x.i.price*x.q).toFixed(2)}${btn('drop',x.i.id,'Remove one')}`),'Your cart is empty.')+(c.length?`<p><b>Total ₹${total.toFixed(2)}</b> <button class="go" data-act="pay">Pay with UPI</button></p>`:'');
+ $('#reqList').innerHTML=list(db.requests,requestRow,'No requests yet.');
+ $('#dailyList').innerHTML=list(db.daily,g=>row(`<span>${esc(g.name)}, ${esc(g.qty)}</span>${btn('delDaily',g.id,'Remove')}`),'Add what you buy every day.');
+ $('#payList').innerHTML=list(db.payments,payRow,'No UPI transactions yet.');
+}
+start({
+ add:id=>db.cart[id]=(db.cart[id]||0)+1,
+ drop:id=>{if(--db.cart[id]<1)delete db.cart[id]},
+ pay:()=>{
+  if(!db.upi)return alert('Save your UPI ID on the website first.');
+  let total=0;const names=[];
+  for(const [id,q] of Object.entries(db.cart)){const i=db.items.find(x=>x.id===id);if(!i)continue;if(q>i.stock)return alert(`Only ${i.stock} of ${i.name} left.`);total+=i.price*q;names.push(`${i.name} x${q}`)}
+  for(const [id,q] of Object.entries(db.cart)){const i=db.items.find(x=>x.id===id);if(i)i.stock-=q}
+  db.payments.unshift({id:uid(),amount:total,note:names.join(', '),date:new Date().toLocaleString('en-IN'),paid:false});db.cart={};
+  location.href=`upi://pay?pa=${encodeURIComponent(db.upi)}&pn=Cloud%20Kitchen&am=${total.toFixed(2)}&cu=INR`;
+ },
+ ask:v=>db.requests.unshift({id:uid(),text:v.text,type:'New item',date:today(),done:false}),
+ addDaily:v=>{db.daily.push({id:uid(),...v});dailyRequests()},
+ delDaily:id=>db.daily=db.daily.filter(g=>g.id!==id),
+ done:markDone,paid:markPaid
+});
+</script></body></html>

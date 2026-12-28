@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cloud Kitchen owner dashboard</title><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&family=DM+Sans:wght@400;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"></head><body>
+<header><h1>Your kitchen,<br>at a glance</h1><p>Menu, stock, requests and UPI payments for Cloud Kitchen.</p><a href="app/">Open the mobile app</a></header>
+<nav><button data-tab="items" aria-current="page">Items and stock</button><button data-tab="portfolio" >Portfolio</button><button data-tab="requests">Requests</button><button data-tab="upi">UPI history</button></nav>
+<main><div class="stats" id="stats"></div>
+<section id="items"><p class="alert" id="alerts" role="status"></p>
+<form class="form" data-form="addItem"><input name="name" placeholder="Item name" required><input name="price" type="number" min="1" step="0.01" placeholder="Price ₹" required><input name="stock" type="number" min="0" placeholder="Stock" required><input name="min" type="number" min="0" placeholder="Alert at" required><button class="go">Add item</button></form><div id="itemList"></div></section>
+<section id="portfolio" hidden><form class="form" data-form="addDish"><input name="title" placeholder="Dish or brand name" required><input name="about" placeholder="Short description" required><input name="img" type="url" placeholder="Photo link (optional)"><button class="go">Add to portfolio</button></form><div id="dishList"></div></section>
+<section id="requests" hidden><h2>Requests</h2><div id="reqList"></div></section>
+<section id="upi" hidden><form class="form" data-form="setUpi"><input name="upi" placeholder="Your UPI ID, e.g. name@bank" required><button class="go">Save UPI ID</button></form><p id="upiNow"></p><div id="payList"></div></section>
+</main>
+<script src="store.js"></script><script>
+function render(){
+ $('#stats').innerHTML=[['Menu items',db.items.length],['Low stock',db.items.filter(low).length],['Open requests',db.requests.filter(r=>!r.done).length],['Unconfirmed payments',db.payments.filter(p=>!p.paid).length]].map(([t,n])=>`<div class="stat"><b>${n}</b>${t}</div>`).join('');
+ const l=db.items.filter(low);
+ $('#alerts').textContent=l.length?'Low stock: '+l.map(i=>`${i.name} (${i.stock} left)`).join(', '):'';
+ $('#itemList').innerHTML=list(db.items,i=>row(`<span>${esc(i.name)}<br><small>₹${i.price}, ${i.stock} in stock</small></span>${btn('less',i.id,'−')}${btn('more',i.id,'+')}${btn('delItem',i.id,'Remove')}`,low(i)?'low':''),'Add your first item above.');
+ $('#dishList').innerHTML=list(db.portfolio,d=>row(`${d.img?`<img src="${esc(d.img)}" alt="">`:''}<span><b>${esc(d.title)}</b><br>${esc(d.about)}</span>${btn('delDish',d.id,'Remove')}`),'Showcase your best dishes here.');
+ $('#reqList').innerHTML=list(db.requests,requestRow,'No requests yet.');
+ $('#upiNow').textContent=db.upi?'Payments go to '+db.upi:'Save your UPI ID to take payments in the app.';
+ $('#payList').innerHTML=list(db.payments,payRow,'No UPI transactions yet.');
+}
+const item=id=>db.items.find(i=>i.id===id);
+start({
+ addItem:v=>db.items.push({id:uid(),name:v.name,price:+v.price,stock:+v.stock,min:+v.min}),
+ more:id=>item(id).stock++,less:id=>item(id).stock=Math.max(0,item(id).stock-1),
+ delItem:id=>db.items=db.items.filter(i=>i.id!==id),
+ addDish:v=>db.portfolio.push({id:uid(),...v}),
+ delDish:id=>db.portfolio=db.portfolio.filter(d=>d.id!==id),
+ setUpi:v=>db.upi=v.upi.trim(),done:markDone,paid:markPaid
+});
+</script></body></html>
